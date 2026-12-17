@@ -9,7 +9,8 @@ import { GITLEAKS_LABELS, isGloballyAllowedSecret, maskByGitleaksRules, shannonE
 // SQL 문자열: N'…' 도 받고, 값 안의 '' 는 따옴표 한 글자다
 const sqlTextOf = (groupName) => `N?'(?<${groupName}>(?:[^'\\n]|''){4,})'`;
 // 이 낱말이 든 이름의 값은 비밀값으로 본다
-const STRONG_SECRET_WORDS = 'pass|pwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|auth[_-]?key|credential';
+// pw 는 뒤에 글자가 이어지지 않을 때만: SFTP_PW, dbPw 는 되고 PWM_PIN 은 안 된다
+const STRONG_SECRET_WORDS = 'pass|pwd|pw(?![a-z])|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|auth[_-]?key|credential';
 // 이 낱말로 끝나는 이름은 값이 키처럼 생겼을 때만 비밀값으로 본다 (cacheKey: 'user_list' 같은 것은 두려고)
 const KEY_WORDS = 'key|salt|iv|cipher';
 // 이름의 첫 글자에서만 찾기 시작해야 긴 줄에서 글자마다 다시 훑지 않는다
