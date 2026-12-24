@@ -1,4 +1,4 @@
-// 도구 실행 직전 훅(PreToolUse). Claude 는 가린 값(예: [휴대폰-3fa9c1 ###-####-####], [암호화키-4be1a0])만 알아서 명령·검색어·파일 내용에 가린 값을 쓴다.
+// 도구 실행 직전 훅(PreToolUse). Claude 는 가린 값(예: [휴대폰-3fa9c17b20 ###-####-####], [암호화키-4be1a09d53])만 알아서 명령·검색어·파일 내용에 가린 값을 쓴다.
 // 실행 직전에 원래 값으로 되돌려 도구가 실제 값으로 돌게 한다. 되돌리기 표는 마스킹 통로 안에만 있어 통로에 묻는다.
 // 비밀값은 명령 실행(Bash)에만 되돌린다. 파일 쓰기에 되돌리면 비밀값이 파일에 그대로 남으므로 그때는 가린 값 그대로 쓴다.
 // 명령 실행의 명령 글에는 그 자리의 따옴표 규칙에 맞춰 넣어, 원래 값의 $ ' " 같은 글자를 셸이 다르게 읽지 않게 한다.
@@ -23,7 +23,7 @@ if (neverMaskedValues.length > 0) {
 }
 const unknownMaskedValues = maskedValues.filter((maskedValue) => !originalValueByMaskedValue.has(maskedValue) && (isSecretUnmasked || !isSecretMaskedValue(maskedValue)));
 if (unknownMaskedValues.length > 0) {
-  blockToolRun(`가린 값 ${unknownMaskedValues.join(', ')} 을(를) 원래 값으로 되돌리지 못해 실행하지 않았습니다. 앞부분([휴대폰-3fa9c1 처럼 라벨-해시)은 질문이나 앞 결과에 나온 그대로 쓰고, 뒤의 모양은 # 개수를 원래 모양과 같게 쓰세요. 비밀값 이름표에는 모양을 붙이지 않습니다.`);
+  blockToolRun(`가린 값 ${unknownMaskedValues.join(', ')} 을(를) 원래 값으로 되돌리지 못해 실행하지 않았습니다. 앞부분([휴대폰-3fa9c17b20 처럼 라벨-해시)은 질문이나 앞 결과에 나온 그대로 쓰고, 뒤의 모양은 # 개수를 원래 모양과 같게 쓰세요. 비밀값 이름표에는 모양을 붙이지 않습니다.`);
 }
 const unmaskedToolInput = unmaskToolInput(hookInput.tool_name, hookInput.tool_input, originalValueByMaskedValue);
 console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: unmaskedToolInput } }));
