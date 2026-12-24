@@ -1,7 +1,7 @@
 // 글 속 비밀값(비밀번호·키·토큰)과 개인정보를 가린다.
 // 마스킹 통로와 훅이 이 파일의 export 함수만 쓰므로, 다른 마스킹 방식으로 바꿀 때는 이 파일만 바꾼다.
 //
-// 가린 값에는 이름표를 붙인다: [휴대폰-3fa9c1 ###-####-####], [암호화키-4be1a0].
+// 가린 값에는 이름표를 붙인다: [휴대폰-3fa9c17b20 ###-####-####], [암호화키-4be1a09d53].
 // 앞부분(라벨-해시)은 값마다 정해진다. 마스킹 키(MASKING_KEY_FILE)로 만든 해시라서 다시 켜도 같고, 키 없이는 원래 값을 알아낼 수 없다.
 // Claude 는 원래 값을 모른 채 이름표를 명령에 쓰고, 실행 직전에 원래 값으로 되돌린다.
 // 되돌리기 표는 이 프로그램 메모리에만 있다. 대화를 이어 쓸 때마다 앞 내용이 다시 가려지면서 표가 다시 채워진다.
@@ -13,7 +13,7 @@
 // 개인정보 이름표의 앞부분은 구분 글자(-·.·띄어쓰기)를 뺀 본 글자로 만든다. 그래서 010-1234-5678 과 01012345678 은 앞부분이 같다.
 // 뒷부분은 원래 쓰인 모양이다. # 하나가 본 글자 하나다. Claude 가 모양을 바꿔 쓰면(###########) 그 모양으로 되돌린다.
 // 전화번호는 국가번호(+82 10-1234-5678, +821012345678, 82-10-1234-5678)로 써도 찾는다. 본 글자는 국내 모양(01012345678)으로 맞춰
-// 010-1234-5678 과 같은 이름표가 되고, 모양 앞에 국가번호를 붙여 둔다([휴대폰-3fa9c1 +82 ##-####-####]). 국가번호 뒤의 # 는 맨 앞 0 을 뺀 글자 수다.
+// 010-1234-5678 과 같은 이름표가 되고, 모양 앞에 국가번호를 붙여 둔다([휴대폰-3fa9c17b20 +82 ##-####-####]). 국가번호 뒤의 # 는 맨 앞 0 을 뺀 글자 수다.
 // DB 마다 저장 모양이 달라도 Claude 가 원래 값을 모른 채 맞는 모양으로 조회할 수 있게 하려는 것이다.
 // 이름·주소처럼 모양이 정해지지 않은 개인정보는 찾지 못한다.
 import { spawnSync } from 'node:child_process';
@@ -63,11 +63,13 @@ const PERSONAL_VALUE_RULES = [
   { label: '차량', pattern: VEHICLE_NUMBER_PATTERN, separatorChars: ' ' },
 ];
 const SHAPE_CORE_CHAR = '#';
+// 이름표 해시의 글자 수. 짧으면 서로 다른 값이 같은 이름표가 되어 다른 값으로 되돌아간다 (값 10만 개에서 겹치는 쌍: 6글자 약 300, 10글자 약 0.005)
+const MASK_HASH_LENGTH = 10;
 const MASKED_VALUE_LABELS = [...new Set([...SECRET_LABELS, ...PERSONAL_VALUE_RULES.map((valueRule) => valueRule.label)])];
 // 대화를 이어 쓸 때마다 앞 내용 전체가 다시 실려 오므로, 한 번 가린 글은 결과를 기억해 다시 훑지 않는다
 const MASKED_TEXT_CACHE_CHAR_LIMIT = 50_000_000;
 // [라벨-해시] 또는 [라벨-해시 모양]. 모양은 # 로 시작하고 # 와 구분 글자로만 이루어진다. 전화번호 모양은 앞에 국가번호(+82)가 붙을 수 있다
-const MASKED_VALUE_SOURCE = `\\[(${MASKED_VALUE_LABELS.join('|')})-([0-9a-f]{6})(?: ((?:\\+?82[. -]?)?#[#. -]*))?\\]`;
+const MASKED_VALUE_SOURCE = `\\[(${MASKED_VALUE_LABELS.join('|')})-([0-9a-f]{${MASK_HASH_LENGTH}})(?: ((?:\\+?82[. -]?)?#[#. -]*))?\\]`;
 const MASKED_VALUE_PATTERN = new RegExp(MASKED_VALUE_SOURCE, 'g');
 const WHOLE_MASKED_VALUE_PATTERN = new RegExp(`^${MASKED_VALUE_SOURCE}$`);
 
@@ -136,10 +138,12 @@ function maskKnownSecretValues(originalText) {
   return originalText.replace(secretPattern, (secretValue) => `[${maskCodeBySecretValue.get(secretValue)}]`);
 }
 
+// 이름표의 해시가 숫자로만 나오면 전화번호처럼 보인다. 이름표를 먼저 찾아 그대로 두고, 그 밖의 글에서만 개인정보를 찾는다
 function maskPersonalValues(originalText) {
   let maskedText = originalText;
   for (const valueRule of PERSONAL_VALUE_RULES) {
-    maskedText = maskedText.replace(valueRule.pattern, (personalValue) => toPersonalToken(valueRule, personalValue));
+    const maskedOrPersonalPattern = new RegExp(`${MASKED_VALUE_SOURCE}|${valueRule.pattern.source}`, 'g');
+    maskedText = maskedText.replace(maskedOrPersonalPattern, (foundText) => (WHOLE_MASKED_VALUE_PATTERN.test(foundText) ? foundText : toPersonalToken(valueRule, foundText)));
   }
   return maskedText;
 }
@@ -217,7 +221,7 @@ function rememberMaskedText(originalText, maskedText) {
 }
 
 function hashOf(hashInput) {
-  return crypto.createHmac('sha256', getMaskingKey()).update(hashInput).digest('hex').slice(0, 6);
+  return crypto.createHmac('sha256', getMaskingKey()).update(hashInput).digest('hex').slice(0, MASK_HASH_LENGTH);
 }
 
 function getMaskingKey() {
