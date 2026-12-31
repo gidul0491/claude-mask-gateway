@@ -126,15 +126,41 @@ async function maskUserContent(userContent, maskCountedText) {
 }
 
 // 원래 값으로 바꿔 보여 준 답 글과, 도구 실행 직전에 원래 값으로 되돌린 입력이 대화 기록에 남아 다음 요청에 실려 오므로 다시 가린다.
-// 가린 값에는 따옴표가 없어 도구 입력을 JSON 글째로 바꿔도 JSON 이 깨지지 않는다
 async function maskAssistantContent(assistantContent, maskCountedText) {
   if (typeof assistantContent === 'string') return maskCountedText(assistantContent, 'answerTexts', maskPreviousAnswer);
   if (!Array.isArray(assistantContent)) return assistantContent;
   for (const contentBlock of assistantContent) {
     if (contentBlock.type === 'text') contentBlock.text = await maskCountedText(contentBlock.text, 'answerTexts', maskPreviousAnswer);
-    if (contentBlock.type === 'tool_use') contentBlock.input = JSON.parse(await maskCountedText(JSON.stringify(contentBlock.input), 'toolInputs'));
+    if (contentBlock.type === 'tool_use') contentBlock.input = JSON.parse(await maskCountedText(JSON.stringify(contentBlock.input), 'toolInputs', maskToolInputJson));
   }
   return assistantContent;
+}
+
+// 도구 입력은 JSON 글째로 가리지 않고 값마다 가린다. JSON 글에서는 값 뒤의 \" 에서 \ 까지 비밀값으로 잡혀 JSON 이 깨진다
+function maskToolInputJson(toolInputJson) {
+  return JSON.stringify(maskJsonValues(JSON.parse(toolInputJson)));
+}
+
+function maskJsonValues(jsonValue, fieldName) {
+  if (typeof jsonValue === 'string') return maskFieldText(jsonValue, fieldName);
+  if (typeof jsonValue === 'number') return maskJsonNumber(jsonValue);
+  if (Array.isArray(jsonValue)) return jsonValue.map((itemValue) => maskJsonValues(itemValue, fieldName));
+  if (jsonValue && typeof jsonValue === 'object') return Object.fromEntries(Object.entries(jsonValue).map(([childName, childValue]) => [maskSensitiveText(childName), maskJsonValues(childValue, childName)]));
+  return jsonValue;
+}
+
+// 필드 이름으로만 비밀값인 줄 알 수 있는 값({"password": "값"})이 있어, 이름을 붙인 글로 먼저 가리고 값만 떼어 낸 뒤 값 자체를 가린다
+function maskFieldText(fieldText, fieldName) {
+  const fieldHead = `"${fieldName}":"`;
+  const maskedField = maskSensitiveText(`${fieldHead}${fieldText}"`);
+  const isFieldKept = maskedField.startsWith(fieldHead) && maskedField.endsWith('"');
+  return maskSensitiveText(isFieldKept ? maskedField.slice(fieldHead.length, -1) : fieldText);
+}
+
+// 숫자로 적은 주민번호 등은 이름표(글)로 바꾼다. 가릴 것이 없으면 숫자 그대로 둔다
+function maskJsonNumber(jsonNumber) {
+  const maskedNumberText = maskSensitiveText(String(jsonNumber));
+  return maskedNumberText === String(jsonNumber) ? jsonNumber : maskedNumberText;
 }
 
 async function maskToolResultContent(toolResultContent, maskCountedText) {
